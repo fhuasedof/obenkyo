@@ -105,10 +105,26 @@ button[hidden]{display:none}
 .picker{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
 .picker button{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:17px;padding:12px}
 .picker button.on{outline:4px solid var(--pk)}
+/* ごほうび（生き物・銀河） */
+.rw,#petBar .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.rw span{flex:1;min-width:180px;font-size:19px}
+.gift{width:100%;font-size:24px;min-height:64px}
+.note{font-size:15px;opacity:.75;margin-top:8px}
+/* まよう字クイズ */
+.qzb{width:100%;font-size:24px;padding:16px;border-radius:24px;margin-bottom:18px}.qzb small{display:block;font-size:15px;opacity:.8;margin-top:4px}
+.pairs{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:10px}
+.pairs button{font-size:34px;padding:12px 4px;border-radius:20px;min-width:0}.pairs button.kn{background:#dbf5e8}
+.qw{font-size:min(56px,10vw);letter-spacing:.06em;text-align:center;font-weight:bold}.qw b{display:inline-block;width:1.15em;height:1.15em;border:4px dashed var(--pk);border-radius:12px;vertical-align:-.22em;line-height:1.05em;color:var(--pkd)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;width:100%;max-width:520px}
+.two button{padding:10px;border-radius:28px}.two svg{width:100%;aspect-ratio:1;max-height:34vh;display:block}
+.two path{fill:none;stroke:var(--ink);stroke-width:6.5;stroke-linecap:round;stroke-linejoin:round}
+.two button.ok{outline:6px solid var(--ok);background:#dbf5e8}.two button.no{opacity:.3}
 #toast{position:fixed;left:50%;bottom:30px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 20px;border-radius:16px;font-size:18px;z-index:50;opacity:0;transition:opacity .3s;pointer-events:none}
 #toast.on{opacity:.92}
 </style></head><body><div id="app"></div><div id="toast"></div>
 <script src="kana_strokes.js"></script>
+<script>window.KANJI_STROKES=window.KANA_STROKES</script>
+<script src="ginga.js"></script>
+<script src="pet.js"></script>
 <script>
 'use strict';
 /* ==== 字のデータ ==== */
@@ -129,7 +145,9 @@ const WORDS=(`あ,あり,🐜|い,いぬ,🐶|う,うさぎ,🐰|え,えんぴ�
 const NUMN=['ぜろ','いち','に','さん','よん','ご','ろく','なな','はち','きゅう'];
 const SMALL='ゃゅょっャュョッ';
 // 見分けにくい字のペア（片方をまちがえたら、もう片方も出す）
-const PAIR={};[['さ','ち'],['ぬ','め'],['ね','れ'],['わ','れ'],['る','ろ'],['は','ほ'],['あ','お'],['け','は'],['シ','ツ'],['ソ','ン'],['ク','ケ'],['ウ','ワ'],['チ','テ'],['ア','マ'],['6','9'],['1','7']].forEach(([a,b])=>{PAIR[a]=b;if(!PAIR[b])PAIR[b]=a});
+const PAIRS=[['さ','ち'],['ぬ','め'],['ね','れ'],['わ','れ'],['る','ろ'],['は','ほ'],['あ','お'],['け','は'],['シ','ツ'],['ソ','ン'],['ク','ケ'],['ウ','ワ'],['チ','テ'],['ア','マ'],['6','9'],['1','7']],PAIR={};PAIRS.forEach(([a,b])=>{PAIR[a]=b;if(!PAIR[b])PAIR[b]=a});
+// まよう字クイズに出すペア（上のペアに、形のにた字を足したもの）
+const QPAIRS=PAIRS.concat([['い','り'],['さ','き'],['ス','ヌ'],['コ','ユ'],['ル','レ']]);
 // 画面に出す名前と、声で読む名前
 function label(c){
   if(/\d/.test(c))return {show:`すうじの「${c}」`,say:`すうじの、${NUMN[c]}`};
@@ -147,7 +165,7 @@ const ymd=d=>`${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
 const today=(o=0)=>{const d=new Date();d.setDate(d.getDate()+o);return ymd(d)};
 const md=s=>s?`${+s.slice(5,7)}/${+s.slice(8,10)}`:'';
 const hm=t=>{const d=new Date(t);return `${d.getHours()}:${pad2(d.getMinutes())}`};
-function fix(s){s=Object.assign({v:1,chara:'usagi',voice:1,items:{},att:[],math:{lv:1,f:{},day:{}},stk:{},study:{},newSet:'h',newN:2},s||{});s.math=Object.assign({lv:1,f:{},day:{}},s.math);return s}
+function fix(s){s=Object.assign({v:1,chara:'usagi',voice:1,items:{},att:[],math:{lv:1,f:{},day:{}},stk:{},study:{},did:{},full:[],pet:null,newSet:'h',newN:2},s||{});s.math=Object.assign({lv:1,f:{},day:{}},s.math);return s}
 let S;try{S=fix(JSON.parse(localStorage.getItem(KEY)))}catch(_){S=fix()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('ほぞん できませんでした')}}
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(_){}
@@ -158,6 +176,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 function shuffle(a){for(let j=a.length-1;j>0;j--){const r=Math.floor(Math.random()*(j+1));[a[j],a[r]]=[a[r],a[j]]}return a}
 const pick=a=>a[Math.floor(Math.random()*a.length)];
 function toast(t){const e=document.getElementById('toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2200)}
+const markDid=()=>{S.did[today()]=1};// 1つでも終えた日（生き物が育つ日）
 const markStudy=()=>{S.study[today()]=(S.study[today()]||0)+1};
 
 /* ==== ガイドキャラ ==== */
@@ -274,7 +293,11 @@ let penSeen=false,drawing=false,drawEnd=0;
 try{penSeen=Date.now()-(+localStorage.getItem('obenkyo-pen')||0)<7*864e5}catch(_){}
 function padSize(){const land=innerWidth>innerHeight&&innerWidth>=700;
   return Math.floor(land?Math.min(innerHeight-90,innerWidth*.5,680):Math.min(innerWidth-36,innerHeight*.52,600))}
-// el：.pad の要素。onStroke(画) は1画書き終えるたび
+// 書いた線の長さ（字の枠を109とした長さ）
+const slen=s=>{let l=0;for(let i=2;i<s.length;i+=2)l+=Math.hypot(s[i]-s[i-2],s[i+1]-s[i-1]);return l/10};
+// 見ないで書くときの「短すぎる線」：その字のいちばん短い画の3割未満（点々のある字でも消えないように）
+const minLen=c=>Math.max(2,Math.min(...geo(c).map(e=>e.L))*.3);
+// el：.pad の要素。onStroke(画) は1画書き終えるたび。min(j)＝j画目の長さがこれより短ければ、誤タッチとしてだまって消す（onDrop）
 function makePad(el,o={}){
   const W=padSize();el.style.width=el.style.height=W+'px';
   el.innerHTML=`<svg class="grid" viewBox="0 0 109 109"><line x1="54.5" y1="0" x2="54.5" y2="109"/><line x1="0" y1="54.5" x2="109" y2="54.5"/></svg><svg class="model" id="model" viewBox="0 0 109 109"></svg><canvas></canvas><svg class="model" id="ov" viewBox="0 0 109 109"></svg>`;
@@ -298,9 +321,9 @@ function makePad(el,o={}){
     if(act!==null){if(!(e.pointerType==='touch'&&actT==='touch'&&e.clientY<ay-30&&e.clientX<ax+40))return;drop()}
     try{cv.setPointerCapture(e.pointerId)}catch(_){}act=e.pointerId;actT=e.pointerType;ax=e.clientX;ay=e.clientY;drawing=true;cur=[];st.push(cur);add(e);P.draw();o.onStart&&o.onStart()};
   cv.onpointermove=e=>{if(e.pointerId!==act)return;ax=e.clientX;ay=e.clientY;(e.getCoalescedEvents&&e.getCoalescedEvents().length?e.getCoalescedEvents():[e]).forEach(add);P.draw()};
-  cv.onpointerup=e=>{if(e.pointerId!==act)return;act=null;drawing=false;drawEnd=Date.now();const s=cur;cur=null;if(s.length)o.onStroke&&o.onStroke(s,st.length-1)};
+  cv.onpointerup=e=>{if(e.pointerId!==act)return;act=null;drawing=false;drawEnd=Date.now();const s=cur;if(o.min&&slen(s)<o.min(st.length-1)){drop();cur=null;P.draw();o.onDrop&&o.onDrop();return}cur=null;if(s.length)o.onStroke&&o.onStroke(s,st.length-1)};
   // iPadが「手のひらだった」と取り消したタッチは線も消す
-  cv.onpointercancel=e=>{if(e.pointerId!==act)return;act=null;drawing=false;drawEnd=Date.now();drop();P.draw()};
+  cv.onpointercancel=e=>{if(e.pointerId!==act)return;act=null;drawing=false;drawEnd=Date.now();drop();cur=null;P.draw();o.onDrop&&o.onDrop()};
   P.draw();return P;
 }
 // 書く画面では、書いている最中・直後に手のひらがボタンにふれても押したことにしない。長押しメニューも出さない
@@ -314,11 +337,11 @@ function guard(d){
 let R=null;
 function startRun(q,kind){
   if(!q.length)return toast('いまは できる もんだいが ないよ');
-  closeRun();R={q,i:0,kind,ok:0,ng:0};
+  closeRun();R={q,i:0,kind,n:q.length,ok:0,ng:0,w:[]};document.documentElement.classList.add('solving');
   const d=document.createElement('div');d.id='run';document.body.append(d);guard(d);markStudy();save();step();
 }
-function closeRun(){const d=document.getElementById('run');if(d)d.remove();R=null;animTok++;clearTimeout(autoT);try{speechSynthesis.cancel()}catch(_){}}
-function step(){if(!R)return;if(R.i>=R.q.length)return finishRun();const it=R.q[R.i];({learn:doLearn,test:doTest,math:doMath})[it.t](it)}
+function closeRun(){const d=document.getElementById('run');if(d)d.remove();R=null;document.documentElement.classList.remove('solving');animTok++;clearTimeout(autoT);try{speechSynthesis.cancel()}catch(_){}}
+function step(){if(!R)return;if(R.i>=R.q.length)return finishRun();const it=R.q[R.i];({learn:doLearn,test:doTest,math:doMath,pick:doPick})[it.t](it)}
 function next(){if(!R)return;R.i++;save();step()}
 function shell(side,withPad=true,top=''){
   const d=document.getElementById('run');
@@ -354,9 +377,12 @@ function doLearn(it){
     return;
   }
   if(it.s===1){
-    const pd=makePad(document.getElementById('pad'),{onStroke:(s,j)=>{
+    let ngJ=-1,ngN=0;
+    const pd=makePad(document.getElementById('pad'),{min:j=>j<N?Math.max(2,geo(c)[j].L*.3):0,onStroke:(s,j)=>{
       if(j>=N){pd.undo();return}
-      const r=checkTrace(c,j,s);
+      let r=checkTrace(c,j,s);
+      // 同じ画で3回つまずいたら、そのまま通す（先に進めなくならないように）
+      if(r!=='ok'){if(ngJ===j)ngN++;else{ngJ=j;ngN=1}if(ngN>=3){ngN=0;r='ok'}}
       if(r==='ok'){pd.colors[j]='#ff8fb8';pd.draw();ov().innerHTML='';
         if(j===N-1){pd.lock=true;talk('h',pick(PRAISE));setTimeout(()=>goto(2),1300)}
         else hintNext(j+1,false)}
@@ -366,21 +392,22 @@ function doLearn(it){
     const hintNext=(j,force)=>anim(ov(),c,{only:j,bg:false,cls:'hl',num:false,keep:true,delay:force?100:300});
     talk('n','うすい じを なぞろう。●から かいてね');hintNext(0,true);
     document.getElementById('bHint').onclick=()=>hintNext(pd.st.length<N?pd.st.length:0,true);
-    document.getElementById('bReset').onclick=()=>{pd.clear();pd.colors=[];hintNext(0,true)};
+    document.getElementById('bReset').onclick=()=>{pd.clear();pd.colors=[];ngJ=-1;hintNext(0,true)};
     return;
   }
   // ③④ 書いて「かけた！」（画数がそろって少し手が止まったら自動でこたえあわせ）
   const judge=()=>{clearTimeout(autoT);if(!pd.st.length)return talk('n','かいてから おしてね');
     const r=checkAll(c,pd.st);pd.lock=true;
     if(r.ok){talk('h',pick(PRAISE));burst(8);
-      if(it.s===3||(it.lite&&it.s===2)){if(it.s===3&&it.srs&&!it.rec){it.rec=1;rec(c,'learn',1,pd.st,'')}setTimeout(next,1500)}
+      if(it.s===3||(it.lite&&it.s===2)){markDid();if(it.s===3&&it.srs&&!it.rec){it.rec=1;rec(c,'learn',1,pd.st,'')}setTimeout(next,1500)}
       else setTimeout(()=>goto(3),1400)}
     else{talk('s',`${pick(OSHII)}<br>${r.msg}`);
       if(r.i>=0)setTimeout(()=>anim(ov(),c,{only:r.i,bg:false,cls:'hl'}),900);
       else setTimeout(()=>anim(ov(),c,{bg:false,cls:'hl'}),900);
       if(it.s===3&&it.srs&&!it.rec){it.rec=1;rec(c,'learn',0,pd.st,r.msg)}
       const b=document.getElementById('bDone');b.textContent='もういちど';b.onclick=()=>goto(it.s===3?2:it.s)}};
-  const pd=makePad(document.getElementById('pad'),{onStart:()=>clearTimeout(autoT),onStroke:()=>{if(pd.st.length===N)autoT=setTimeout(judge,1100)}});
+  const arm=()=>{clearTimeout(autoT);if(!pd.lock&&pd.st.length===N)autoT=setTimeout(judge,1100)};
+  const pd=makePad(document.getElementById('pad'),{min:()=>minLen(c),onStart:()=>clearTimeout(autoT),onStroke:()=>arm(),onDrop:()=>arm()});
   if(it.s===2){talk('n','おてほんを みながら かいてみよう');document.getElementById('bMini').onclick=()=>anim(document.getElementById('mini'),c,{gap:500})}
   else talk('n',`こんどは みないで かいてみよう。${L.show}`,`こんどは、みないで、かいてみよう。${L.say}`);
   document.getElementById('bUndo').onclick=()=>{if(pd.lock)return;pd.undo()};
@@ -395,12 +422,12 @@ function doTest(it){
   shell(`${it.e==='pop'?'<div class="hide">⚡ ぬきうち もんだい！</div>':''}${pic}<div class="rbtn"><button class="sub" id="bSay">🔊 もういちど</button><button class="sub" id="bHint">💡 ヒント</button></div><div class="rbtn"><button id="bUndo">1かく けす</button><button id="bClr">ぜんぶ けす</button><button class="main" id="bDone">かけた！</button></div>`);
   const ov=()=>document.getElementById('ov');
   // 画面には答えの字を出さない（読めると写すだけになる）。声で出題
-  const shown=/\d/.test(c)?'いちごは いくつ？ すうじで かいてね':w&&c!=='ー'?`「${w.w.replace(c,'□')}」の □ を かいてね`:'🔊 よく きいて かいてね';
+  const shown=/\d/.test(c)?'いちごは いくつ？ すうじで かいてね':w&&c!=='ー'?`「${w.w.split(c).join('□')}」の □ を かいてね`:'🔊 よく きいて かいてね';
   const ask=()=>talk('n',`${it.e==='pop'?'ぬきうち だよ！<br>':''}${shown}`,`${it.e==='pop'?'ぬきうち、だよ。':''}${L.say}。かいてみてね`);
   ask();
   const judge=()=>{clearTimeout(autoT);if(!pd.st.length)return talk('n','かいてから おしてね');
     const r=checkAll(c,pd.st);pd.lock=true;const res=r.ok&&!it.hint?1:0;
-    if(!it.retry)rec(c,it.e||'test',res,pd.st,r.ok?(it.hint?'ヒントを見た':''):r.msg);else rec(c,'retry',r.ok?1:0,pd.st,r.ok?'':r.msg,true);
+    if(!it.retry){R.w.push({k:c,s:pd.st.map(s=>s.slice())});rec(c,it.e||'test',res,pd.st,r.ok?(it.hint?'ヒントを見た':''):r.msg,it.e==='quiz')}else rec(c,'retry',r.ok?1:0,pd.st,r.ok?'':r.msg,true);
     if(res)R.ok++;else R.ng++;
     const b=document.getElementById('bDone');
     if(r.ok){talk('h',it.hint?'かけたね！ つぎは ヒントなしで やってみよう':pick(PRAISE));burst(it.hint?4:12);
@@ -410,7 +437,8 @@ function doTest(it){
       b.textContent='れんしゅう する';b.onclick=()=>{
         // まちがえた字は、その場で なぞる → 見て書く をしてから、さいごにもう一度出す
         R.q.splice(R.i+1,0,{t:'learn',c,lite:1});if(!it.retry)R.q.push({t:'test',c,retry:1});next()}}};
-  const pd=makePad(document.getElementById('pad'),{onStart:()=>clearTimeout(autoT),onStroke:()=>{if(pd.st.length===N)autoT=setTimeout(judge,1200)}});
+  const armT=()=>{clearTimeout(autoT);if(!pd.lock&&pd.st.length===N)autoT=setTimeout(judge,1200)};
+  const pd=makePad(document.getElementById('pad'),{min:()=>minLen(c),onStart:()=>clearTimeout(autoT),onStroke:()=>armT(),onDrop:()=>armT()});
   document.getElementById('bSay').onclick=ask;
   document.getElementById('bHint').onclick=()=>{if(pd.lock)return;it.hint=1;talk('n','すこしだけ みせるね');const m=document.getElementById('model');m.innerHTML=modelSvg(c,{num:true});setTimeout(()=>{m.innerHTML=''},1800)};
   document.getElementById('bUndo').onclick=()=>{if(pd.lock)return;pd.undo()};
@@ -420,7 +448,8 @@ function doTest(it){
 // 字の記録と、次に出す日の決め方
 const INT={1:2,2:4,3:7};
 function rec(c,e,r,st,msg,noSrs){
-  const it=item(c),wasDue=due(c)||it.st==='new'||it.st==='ng';
+  markDid();
+  const it=noSrs?null:item(c),wasDue=!it?false:due(c)||it.st==='new'||it.st==='ng';
   S.att.push({c,d:today(),at:Date.now(),e,r,sc:msg||'',w:st.map(s=>s.slice())});
   if(S.att.length>300)S.att.splice(0,S.att.length-300);
   // 書いた字は場所をとるので、新しい80回分だけ残す
@@ -434,6 +463,116 @@ function rec(c,e,r,st,msg,noSrs){
   else if(it.st==='lrn'){if(it.lv>=3){it.st='ok';it.nx=null}else{it.lv++;it.nx=today(INT[it.lv])}}
   else{it.st='lrn';it.lv=1;it.nx=today(INT[1])}
   save();
+}
+
+/* ==== まよう字クイズ：えらぶ → かく（書く問題を多めに）。ふだんの記録・出す日には影響しない ==== */
+const knows=p=>p.every(c=>stOf(c)!=='new');
+function quizQ(ps){
+  const cs=shuffle(ps.flat()),pickN=ps.length===1?2:Math.min(4,cs.length-1);
+  const other=c=>ps.find(p=>p.includes(c)).find(x=>x!==c);
+  const a=cs.slice(0,pickN).map(c=>({t:'pick',c,o:shuffle([c,other(c)])}));
+  const w=c=>({t:'test',c,e:'quiz'}),b=shuffle(cs.slice()).map(w);
+  return a.concat(b,ps.length===1?shuffle(cs.slice()).map(w):[]);
+}
+function startQuiz(p){
+  if(p)return startRun(quizQ([p]),'quiz');
+  const used=new Set(),ps=[];
+  for(const x of shuffle(QPAIRS.filter(knows)))if(ps.length<3&&!x.some(c=>used.has(c))){ps.push(x);x.forEach(c=>used.add(c))}
+  if(!ps.length)return toast('したの じを おして あそんでね');
+  startRun(quizQ(ps),'quiz');
+}
+function doPick(it){
+  const c=it.c,w=WORDS[c],num=/\d/.test(c);let miss=0,end=false;
+  const word=on=>num?`いちごは <b>${on?c:''}</b> こ`:w.w.split(c).join(`<b>${on?c:''}</b>`);
+  const d=shell(`<div class="mwrap"><div class="rch" style="width:100%"><div class="chara sm" id="rc"></div><div class="bubble" id="rb"></div></div>
+    <div class="pic" style="${num?'font-size:34px;letter-spacing:4px':''}">${num?'🍓'.repeat(+c):w.e}</div><div class="qw" id="qw">${word(0)}</div>
+    <div class="two">${it.o.map(x=>`<button data-c="${x}" aria-label="${x}"><svg viewBox="0 0 109 109">${KS[x].p.map(p=>`<path d="${p}"/>`).join('')}</svg></button>`).join('')}</div>
+    <button class="sub" id="bSay" style="font-size:18px">🔊 もういちど</button></div>`,false);
+  const ask=()=>talk('n','はいるのは どっちの じ？',num?'いちごは、いくつ？ どっちの、すうじかな':`${w.w}。はいるのは、どっちの、じかな`);
+  ask();document.getElementById('bSay').onclick=()=>{if(!end)ask()};
+  d.querySelectorAll('.two button').forEach(b=>b.onclick=()=>{
+    if(end||b.classList.contains('no'))return;
+    if(b.dataset.c===c){end=true;b.classList.add('ok');document.getElementById('qw').innerHTML=word(1);markDid();if(!miss)R.ok++;save();
+      talk('h',pick(PRAISE));burst(8);clearTimeout(autoT);autoT=setTimeout(next,1500)}
+    else{b.classList.add('no');
+      // まちがえた字は、2〜3もん あとに「かく」でもう一度出す
+      if(!miss++){R.ng++;R.q.splice(Math.min(R.i+3,R.q.length),0,{t:'test',c,e:'quiz'})}
+      talk('s',`おしい！ それは「${b.dataset.c}」だよ。<br>もう ひとつの じを よく みてね`)}});
+}
+function quizHtml(){
+  const sec=(s,n)=>{const L=QPAIRS.map((p,i)=>[p,i]).filter(([p])=>setOf(p[0])===s);return `<div class="sect">${n}</div><div class="pairs">${L.map(([p,i])=>`<button class="${knows(p)?'kn':''}" data-a="quizgo" data-i="${i}">${p.join(' ')}</button>`).join('')}</div>`};
+  return `<div class="wrap"><div class="bar"><button data-a="home">◀ もどる</button><h2>まよう じ クイズ</h2></div>
+  <button class="main menu" data-a="quizgo" style="font-size:24px;padding:16px">🎲 おまかせ<small>れんしゅうした じから でるよ</small></button>
+  <div class="card"><div>にている じを おすと はじまるよ　<small>🟢 れんしゅう した じ</small></div>${sec('h','ひらがな')}${sec('k','カタカナ')}${sec('d','すうじ')}</div></div>`;
+}
+
+/* ==== ごほうび①：やった日に育つ生き物（pet.js） ====
+   S.pet：n＝何びきめ（0から）, d＝育った日数（12でおとな）, food＝食べた字, from＝はじめた日, fed＝ごはんをあげた日,
+   st＝この子が来た日, done＝ずかん。休んでも減らない・点数は関係ない */
+function thin(P,e){if(P.length<3)return P;const [a,b]=[P[0],P[P.length-1]],l=Math.hypot(b[0]-a[0],b[1]-a[1]);let m=0,j=0;for(let i=1;i<P.length-1;i++){const p=P[i],d=l?Math.abs((b[0]-a[0])*(a[1]-p[1])-(a[0]-p[0])*(b[1]-a[1]))/l:Math.hypot(p[0]-a[0],p[1]-a[1]);if(d>m){m=d;j=i}}return m>e?thin(P.slice(0,j+1),e).slice(0,-1).concat(thin(P.slice(j),e)):[a,b]}
+// 書いた線（0〜1090）を、点をへらして 0〜1000 にそろえる
+const light=st=>st.filter(s=>s.length).map(s=>{const P=[];for(let i=0;i<s.length;i+=2)P.push([s[i]/1.09,s[i+1]/1.09]);return thin(P,9).flatMap(p=>[Math.round(p[0]),Math.round(p[1])])});
+function petDays(){const s=new Set(Object.keys(S.did));S.att.forEach(a=>s.add(a.d));for(const d in S.math.day)if(S.math.day[d].n)s.add(d);return [...s].sort()}
+// その日に書いた字を1つえらぶ（書いた線がなければお手本の字、さんすうだけの日は練習した字）
+function petFood(d,used){
+  const sc=a=>(a.w?4:0)+(used.includes(a.c)?0:2)+(a.r?1:0),b=S.att.filter(a=>a.d===d&&KS[a.c]).reduce((x,a)=>!x||sc(a)>sc(x)?a:x,null);
+  if(b)return {k:b.c,s:b.w?light(b.w):null};
+  const L=Object.keys(S.items).filter(c=>KS[c]&&stOf(c)!=='new'&&!used.includes(c));return {k:L.length?pick(L):'あ',s:null};
+}
+// はじめて使うとき：これまでにやった日を2日分まで入れる
+function petOf(){
+  if(!S.pet){const t=today(),old=petDays().filter(d=>d<t).slice(-2),food=[];old.forEach(d=>food.push(petFood(d,food.map(f=>f.k))));S.pet={n:0,d:old.length,food,from:t,fed:[],st:old[0]||null,done:[]};save()}
+  return S.pet;
+}
+const petPend=()=>{const p=petOf();return petDays().filter(d=>d>=p.from&&!p.fed.includes(d))};
+const petGap=()=>{const p=petOf(),l=p.fed[p.fed.length-1];return l?Math.round((new Date(today())-new Date(l))/864e5):0};
+function petFeed(f){
+  const p=petOf(),d=petPend()[0];if(!d)return p;
+  if(p.d>=Pet.LAST){p.n++;p.d=0;p.food=[];p.st=null}
+  p.food.push(f);p.d++;p.fed.push(d);p.st=p.st||d;
+  if(p.d>=Pet.LAST)p.done.push({from:p.st,to:d,food:p.food.slice()});
+  save();return p;
+}
+// ごほうびを閉じたあと：おわりの画面からならそこへ、ホームからならホームへもどる
+function backFrom(a){
+  if(R){const b=document.querySelector(`#run [data-g="${a}"]`);if(b)b.remove();return}
+  document.documentElement.classList.remove('solving');render();
+}
+function openPet(){
+  if(document.getElementById('pet'))return;const p=petOf();
+  try{speechSynthesis.cancel()}catch(_){}
+  document.documentElement.classList.add('solving');
+  Pet.open({n:p.n,d:p.d,wait:petGap()>=3,pend:()=>petPend().length,food:()=>petFood(petPend()[0],p.d>=Pet.LAST?[]:p.food.map(f=>f.k)),
+    commit:f=>{const x=petFeed(f);return {n:x.n,d:x.d}},
+    friends:()=>p.done.map(x=>({from:md(x.from),to:md(x.to),food:x.food})),
+    close:()=>backFrom('pet')});
+}
+const petLabel=()=>petOf().d%Pet.LAST<3?'🎁 はこを みに いく':'🍪 ごはんを あげる';
+function petHtml(){
+  const p=petOf(),n=petPend().length,box=p.d<3,nm=box?'とどいた はこ':Pet.name(p.n);
+  return `<div class="card"><h3>${nm}</h3><canvas id="petC" role="img" aria-label="${nm}"></canvas><div class="rw" style="margin-top:10px"><span>${n?(box?'きょうの クッキーが できたよ！':'おなかが すいたよ！'):petGap()>=3?'まってるよ！':Pet.hint(p.d)}</span><button class="${n?'main':'sub'}" data-a="pet">${n?petLabel():'おへやに いく'}</button></div><div class="note">べんきょうを した ひに そだつよ</div></div>`;
+}
+/* ==== ごほうび②：5もん以上のテストが全部◎（100てん）のときだけ、書いた字が銀河の星になる（ginga.js） ====
+   S.full：{id,d,p＝かくれた絵の番号,L:[{k,s}],gv＝もう見た} */
+const G_MIN=5;
+function addFull(){
+  if(R.kind!=='moji'||R.n<G_MIN||R.ng||R.w.length<R.n)return null;
+  const t={id:Date.now(),d:today(),p:S.full.length,L:R.w.map(x=>({k:x.k,s:light(x.s)}))};S.full.push(t);return t;
+}
+function openGinga(id){
+  const L=S.full,t=L.find(x=>x.id==id),seen=L.filter(x=>x.gv||x===t),show=t||seen[seen.length-1];if(!show||document.getElementById('gg'))return;
+  try{speechSynthesis.cancel()}catch(_){}
+  document.documentElement.classList.add('solving');
+  Ginga.open({show:show.id,play:!!t,
+    sets:seen.map(x=>({id:x.id,d:md(x.d),p:x.p,L:x.L.map(l=>({k:l.k,s:l.s&&l.s.length?l.s.map(f=>{const o=[];for(let j=0;j<f.length;j+=2)o.push([f[j]/1000,f[j+1]/1000]);return o}):null}))})),
+    done:i=>{const x=L.find(y=>y.id===i);if(x&&!x.gv){x.gv=1;save()}},
+    close:()=>backFrom('ginga')});
+}
+const gNew=()=>S.full.find(t=>!t.gv);
+function gingaHtml(){
+  const n=gNew();if(n)return `<div class="card"><h3>100てんの ごほうび</h3><button class="main gift" data-a="ginga" data-id="${n.id}">🌌 ごほうびを みる</button></div>`;
+  if(!S.full.length)return '';
+  return `<div class="card"><h3>じぶんの もじの ぎんが</h3><div class="rw"><span>100てん <b>${S.full.length}かい</b>　ほし <b>${S.full.reduce((a,t)=>a+t.L.length,0)}こ</b></span><button class="sub" data-a="ginga">🌌 ぎんがを みる</button></div></div>`;
 }
 
 /* ==== さんすう ==== */
@@ -469,7 +608,7 @@ function doMath(it){
   document.getElementById('nOk').onclick=()=>{
     if(!inp)return talk('n','すうじを おしてね');
     const ok=+inp===f.ans,sec=(Date.now()-t0)/1000,st=S.math.f[it.k]||(S.math.f[it.k]={ok:0,ng:0,bad:0,slow:0}),day=S.math.day[today()]||(S.math.day[today()]={n:0,ok:0});
-    if(ok){
+    if(ok){markDid();
       if(!it.wrong&&!it.re){st.ok++;day.n++;day.ok++;st.bad=Math.max(0,st.bad-1);
         // 正解でも時間がかかったら「あやしい」：さいごにもう一度
         if(sec>10&&!it.hinted){st.slow=Math.min(3,st.slow+1);R.q.push({t:'math',k:it.k,re:1})}else st.slow=Math.max(0,st.slow-1);R.ok++}
@@ -485,9 +624,11 @@ const STK=['🌸','⭐','🍓','🦄','🌈','🎀','🐣','🍭','💎','🌻',
 function finishRun(){
   const kind=R.kind,d=document.getElementById('run');let stk='';
   if(kind==='menu'&&!S.stk[today()]){stk=pick(STK);S.stk[today()]=stk}
-  save();
-  d.innerHTML=`<div class="end"><div class="chara" id="rc"></div><div class="bubble" id="rb" style="flex:none;max-width:560px"></div>${stk?`<div class="stk">${stk}</div><div style="font-size:20px">きょうの シール ゲット！</div>`:''}<button class="main" id="eHome" style="font-size:24px;padding:16px 40px">ホームに もどる</button></div>`;
-  talk('c',kind==='menu'?`きょうの メニュー おわり！<br>がんばったね、さきちゃん！`:`おわり！ ◎が ${R.ok}こ だったよ。がんばったね！`);burst(16);
+  const full=addFull();
+  save();const fed=petPend().length;
+  d.innerHTML=`<div class="end"><div class="chara" id="rc"></div><div class="bubble" id="rb" style="flex:none;max-width:560px"></div>${stk?`<div class="stk">${stk}</div><div style="font-size:20px">きょうの シール ゲット！</div>`:''}${full?'<button class="main" data-g="ginga" style="font-size:24px;padding:16px 40px">🌌 100てんの ごほうびを みる</button>':''}${fed?`<button class="main" data-g="pet" style="font-size:24px;padding:16px 40px">${petLabel()}</button>`:''}<button class="${full||fed?'':'main'}" id="eHome" style="font-size:${full||fed?20:24}px;padding:14px 36px">ホームに もどる</button></div>`;
+  const gb=d.querySelector('[data-g="ginga"]'),pb=d.querySelector('[data-g="pet"]');if(gb)gb.onclick=()=>openGinga(full.id);if(pb)pb.onclick=openPet;
+  talk('c',kind==='menu'?`きょうの メニュー おわり！<br>がんばったね、さきちゃん！`:full?'100てん！ ぜんぶ ◎だよ！<br>すごい ごほうびが あるよ！':`おわり！ ◎が ${R.ok}こ だったよ。がんばったね！`);burst(16);
   document.getElementById('eHome').onclick=()=>{closeRun();render()};
 }
 function buildMenu(){
@@ -515,10 +656,12 @@ function render(){
   const a=document.getElementById('app');
   if(scr==='home')a.innerHTML=homeHtml();
   else if(scr==='set')a.innerHTML=setHtml(scrArg);
+  else if(scr==='quiz')a.innerHTML=quizHtml();
   else if(scr==='math')a.innerHTML=mathHtml();
   else if(scr==='dress')a.innerHTML=dressHtml();
   else if(scr==='parent')a.innerHTML=parentHtml();
   if(scr==='home'){const m=buildMenuPreview();talk('n',`${GREET()}<br>${m}`,null)}
+  const pc=document.getElementById('petC');if(pc)Pet.card(pc,petOf().n,petOf().d);
   if(scr==='parent')bindParent();
 }
 function buildMenuPreview(){
@@ -536,14 +679,16 @@ function calHtml(){
   return `<div class="card"><h3>🗓️ ${m+1}がつの シール（${cnt}まい）</h3>${h}</div></div>`;
 }
 function homeHtml(){
-  const done=!!S.stk[today()];
+  const done=!!S.stk[today()],pend=petPend().length;
   const cnt=s=>{const a=ORDER[s];return `${a.filter(c=>stOf(c)==='ok').length} / ${a.length}`};
   return `<div class="wrap">
   <div class="hero"><div class="chara" id="hc"></div><div class="bubble" id="hb"></div><button class="dress sub" data-a="dress">👗 きせかえ</button></div>
   <button class="menu ${done?'done':'main'}" data-a="menu">${done?'✅ きょうの メニュー おわり！':'🌟 きょうの メニュー'}<small>${done?'もういちど やる こともできるよ':'にがて・おさらい・あたらしい じ・さんすう'}</small></button>
+  ${gNew()?gingaHtml():''}${pend?petHtml():''}
   <div class="tiles"><button class="tile" data-a="set" data-s="h"><b>あ</b>ひらがな<i>★ ${cnt('h')}</i></button><button class="tile" data-a="set" data-s="k"><b>ア</b>カタカナ<i>★ ${cnt('k')}</i></button><button class="tile" data-a="set" data-s="d"><b>1</b>すうじ<i>★ ${cnt('d')}</i></button><button class="tile" data-a="math"><b>＋−</b>さんすう<i>${LVN[S.math.lv].replace(/の .*/,'')}</i></button></div>
-  ${calHtml()}
-  <div class="foot"><button data-a="parent">🔒 おうちの ひと</button><br>v1（2026-12-13）</div></div>`;
+  <button class="qzb sub" data-a="quiz">🤔 まよう じ クイズ<small>にている じを みわけよう</small></button>
+  ${pend?'':petHtml()}${gNew()?'':gingaHtml()}${calHtml()}
+  <div class="foot"><button data-a="parent">🔒 おうちの ひと</button><br>v2（2026-12-30）</div></div>`;
 }
 function setHtml(s){
   const rows=ROWS[s],names=s==='d'?['すうじ']:['もじ','てんてん・まる','ちいさい もじ'];
@@ -565,7 +710,7 @@ function dressHtml(){
 
 /* ==== おうちの人 ==== */
 function hwSvg(w){return `<svg viewBox="0 0 109 109"><line x1="54.5" y1="0" x2="54.5" y2="109" stroke="#f3dbe6" stroke-width=".5" stroke-dasharray="2 2"/><line x1="0" y1="54.5" x2="109" y2="54.5" stroke="#f3dbe6" stroke-width=".5" stroke-dasharray="2 2"/>${(w||[]).map(s=>{let d='';for(let i=0;i<s.length;i+=2)d+=(i?'L':'M')+s[i]/10+','+s[i+1]/10;if(s.length===2)d+='l.1,0';return `<path d="${d}" fill="none" stroke="#4a3a4f" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>`}).join('')}</svg>`}
-const EN={test:'テスト',pop:'ぬきうち',learn:'れんしゅう④',retry:'やり直し'};
+const EN={test:'テスト',pop:'ぬきうち',learn:'れんしゅう④',retry:'やり直し',quiz:'クイズ'};
 function parentHtml(){
   const sum=s=>{const a=ORDER[s],n=x=>a.filter(c=>stOf(c)===x);return `<tr><td>${SETN[s]}</td><td class="n">${n('ng').length}</td><td class="n">${n('lrn').length}</td><td class="n">${n('ok').length}</td><td class="n">${n('new').length}</td></tr>`};
   const ng=Object.keys(S.items).filter(c=>S.items[c].st==='ng'),lrn=Object.keys(S.items).filter(c=>S.items[c].st==='lrn').sort((a,b)=>(S.items[a].nx||'').localeCompare(S.items[b].nx||''));
@@ -578,7 +723,7 @@ function parentHtml(){
   <p>🔴 にがて（次の日に出す）</p><div class="chips">${ng.map(c=>`<span>${c}</span>`).join('')||'なし'}</div>
   <p>🟡 練習中（次に出す日）</p><div class="chips">${lrn.map(c=>`<span>${c}<small style="font-size:12px"> ${md(S.items[c].nx)}</small></span>`).join('')||'なし'}</div></div>
   <div class="card"><h3>書いた字（新しい順）</h3><p style="margin-top:0">自動チェックは画数・書き順・向き・だいたいの形だけを見ています。形がくずれているのに◎なら「書けていない」に、もう一度おすと取り消し。</p>
-  <div class="hw">${atts.map(a=>`<div>${hwSvg(a.w)}<div><b style="font-size:20px">${a.c}</b> ${md(a.d)} ${hm(a.at)} ${EN[a.e]||a.e}</div><div>${a.r?'◎':'✕'} ${esc(a.sc||'')}</div>${a.e==='retry'?'':`<div class="row"><button class="${a.po===1?'on':''}" data-a="po" data-i="${a.i}" data-v="1">👍 OK</button><button class="${a.po===0?'on':''}" data-a="po" data-i="${a.i}" data-v="0">✏️ 書けていない</button></div>`}</div>`).join('')||'まだありません'}</div></div>
+  <div class="hw">${atts.map(a=>`<div>${hwSvg(a.w)}<div><b style="font-size:20px">${a.c}</b> ${md(a.d)} ${hm(a.at)} ${EN[a.e]||a.e}</div><div>${a.r?'◎':'✕'} ${esc(a.sc||'')}</div>${a.e==='retry'||a.e==='quiz'?'':`<div class="row"><button class="${a.po===1?'on':''}" data-a="po" data-i="${a.i}" data-v="1">👍 OK</button><button class="${a.po===0?'on':''}" data-a="po" data-i="${a.i}" data-v="0">✏️ 書けていない</button></div>`}</div>`).join('')||'まだありません'}</div></div>
   <div class="card"><h3>さんすう</h3><p>いまのレベル：${LVN[S.math.lv]}</p>
   <table><tr><th>日</th><th class="n">問題</th><th class="n">1回で正解</th></tr>${Object.keys(S.math.day).sort().reverse().slice(0,7).map(d=>`<tr><td>${md(d)}</td><td class="n">${S.math.day[d].n}</td><td class="n">${S.math.day[d].ok}</td></tr>`).join('')}</table>
   <p>苦手なかたち：${pb.map(([p,v])=>`<b>${p.replace('+','＋').replace('-','−')}</b>`).join('　')||'なし'}</p>
@@ -622,6 +767,10 @@ document.addEventListener('click',e=>{
     case 'menu':startRun(buildMenu(),'menu');break;
     case 'set':go('set',d.s);break;
     case 'math':go('math');break;
+    case 'quiz':go('quiz');break;
+    case 'quizgo':startQuiz(d.i!=null?QPAIRS[+d.i]:null);break;
+    case 'pet':openPet();break;
+    case 'ginga':openGinga(d.id);break;
     case 'dress':go('dress');break;
     case 'parent':if(confirm('おうちの人の ページを ひらきますか？'))go('parent');break;
     case 'learn':startRun([{t:'learn',c:d.c,srs:stOf(d.c)==='new'||stOf(d.c)==='ng'?1:0}],'learn');break;
