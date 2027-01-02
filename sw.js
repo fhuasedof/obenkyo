@@ -1,5 +1,5 @@
 // オフラインでも開けるようにする。更新したら V の数字を上げる
-const V = 'obenkyo-v2';
+const V = 'obenkyo-v3';
 const FILES = ['./', 'index.html', 'kana_strokes.js', 'ginga.js', 'pet.js', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(V).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
