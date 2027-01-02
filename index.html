@@ -109,6 +109,8 @@ button[hidden]{display:none}
 .picker button.on{outline:4px solid var(--pk)}
 /* ごほうび（生き物・銀河） */
 .rw,#petBar .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.rw span{flex:1;min-width:180px;font-size:19px}
+/* pet.js が生き物の部屋のボタンの地を白にするので、白い字のボタンはピンクにもどす */
+#petBar button.main{background:var(--pk);color:#fff}
 .gift{width:100%;font-size:24px;min-height:64px}
 .note{font-size:15px;opacity:.75;margin-top:8px}
 /* まよう字クイズ */
@@ -218,7 +220,24 @@ const chName=()=>CH[S.chara].n.split(' ')[1];
 let jaVoice=null;
 function pickVoice(){const v=speechSynthesis.getVoices().filter(v=>/^ja/i.test(v.lang));jaVoice=v.find(v=>/Kyoko|O-ren|Nanami|Haruka/i.test(v.name))||v[0]||null}
 if('speechSynthesis' in window){pickVoice();speechSynthesis.onvoiceschanged=pickVoice}
-function say(t){if(!S.voice||!('speechSynthesis' in window)||!t)return;try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.pitch=CH[S.chara].pitch;u.rate=CH[S.chara].rate*.95;speechSynthesis.speak(u)}catch(_){}}
+/* うさぎの声は録音（VOICEVOX:ずんだもん。koe/make_usagi.py で作る koe_usagi_N.bin）。セリフの文字列がそのままキー。
+   say には1つの文か、つなげて読む文の並びを渡す。録音にない文は、ほかのキャラと同じ読み上げ機能で読む */
+const KOE='koe_usagi_1.bin';let VP=null,auQ=[];const AU=new Audio(),auU={};
+fetch(KOE).then(r=>r.ok?r.arrayBuffer():Promise.reject()).then(b=>{const n=new DataView(b).getUint32(0,true);VP={x:JSON.parse(new TextDecoder().decode(new Uint8Array(b,4,n))),b,o:4+n}}).catch(()=>{});
+const auUrl=k=>auU[k]||(auU[k]=URL.createObjectURL(new Blob([VP.b.slice(VP.o+VP.x[k][0],VP.o+VP.x[k][0]+VP.x[k][1])],{type:'audio/mpeg'})));
+function auNext(){const k=auQ.shift();if(!k)return;AU.src=auUrl(k);const p=AU.play();if(p)p.catch(()=>{})}
+AU.onended=auNext;
+function hush(){auQ=[];AU.pause();try{speechSynthesis.cancel()}catch(_){}}
+// iPadは、さわった時に一度鳴らした再生機しかあとから鳴らせないので、最初のタップで無音を流しておく
+addEventListener('click',()=>{const n=800,b=new Uint8Array(44+n).fill(128),v=new DataView(b.buffer),s=(o,x)=>[...x].forEach((c,i)=>b[o+i]=c.charCodeAt(0));
+  s(0,'RIFF');v.setUint32(4,36+n,true);s(8,'WAVEfmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,8000,true);v.setUint32(28,8000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);s(36,'data');v.setUint32(40,n,true);
+  if(AU.paused){AU.src=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));const p=AU.play();if(p)p.catch(()=>{})}},{capture:true,once:true});
+// 画面が見えなくなったら声を止める
+document.addEventListener('visibilitychange',()=>{if(document.hidden)hush()});addEventListener('pagehide',hush);
+function say(t){if(!t)return;hush();if(!S.voice||document.hidden)return;const L=Array.isArray(t)?t:[t];
+  if(S.chara==='usagi'&&VP){const q=L.filter(k=>VP.x[k]);if(q.length){auQ=q;auNext();return}}
+  if(!('speechSynthesis' in window))return;
+  try{const u=new SpeechSynthesisUtterance(L.join('。').replace(/●/g,'まる').replace(/◎/g,'にじゅうまる'));u.lang='ja-JP';if(jaVoice)u.voice=jaVoice;u.pitch=S.chara==='usagi'?1.15:CH[S.chara].pitch;u.rate=CH[S.chara].rate*.95;speechSynthesis.speak(u)}catch(_){}}
 // キャラにしゃべらせる。sp を渡すとその文を読む（画面の字と読みを分けたいとき）
 function talk(f,txt,sp){const c=document.getElementById('rc')||document.getElementById('hc'),b=document.getElementById('rb')||document.getElementById('hb');
   if(c){c.innerHTML=charaSvg(S.chara,f);c.classList.remove('hop');if(f==='h'||f==='c'){void c.offsetWidth;c.classList.add('hop')}}
@@ -248,7 +267,7 @@ function checkTrace(c,j,s){const e=geo(c)[j].P,u=samp(s),f=fwd(u,e),r=rev(u,e),T
 // 見て書く・テスト：画数・書き順・向き・だいたいの形（大きさと場所はそろえてから比べる）
 function checkAll(c,st){
   const g=geo(c),N=g.length,n=st.length;
-  if(n!==N)return {ok:false,i:-1,msg:`${n}かくで かいたよ。ほんとうは ${N}かく だよ`};
+  if(n!==N)return {ok:false,i:-1,msg:`${n}かくで かいたよ。ほんとうは ${N}かく だよ`,v:[`${n}かくで かいたよ`,`ほんとうは ${N}かく だよ`]};
   const U=st.map(samp);
   const box=pts=>{const xs=pts.map(p=>p[0]),ys=pts.map(p=>p[1]);return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]};
   const ub=box(U.flat()),eb=box(g.flatMap(e=>e.P));
@@ -258,11 +277,11 @@ function checkAll(c,st){
   for(let i=0;i<n;i++){
     const f=fwd(u[i],g[i].P),r=rev(u[i],g[i].P);
     // 向き：逆から書いたほうがずっと近い（短い画でも見のがさないよう、しきい値でなく比べる）
-    if(f>6&&r<f*.6&&r<=TA)return {ok:false,i,msg:`${i+1}かくめの むきが はんたい だよ`};
+    if(f>6&&r<f*.6&&r<=TA)return {ok:false,i,msg:`${i+1}かくめの むきが はんたい だよ`,v:[`${i+1}かくめの`,'むきが はんたい だよ']};
     let bj=i,bf=f;for(let j=0;j<N;j++){const x=fwd(u[i],g[j].P);if(x<bf){bf=x;bj=j}}
     // 順番：ほかの画のほうがずっと近い（にた横線の入れかわりなど）
-    if(bj!==i&&(f>TA?bf<=TA:f>8&&bf<f*.5))return {ok:false,i,msg:`${i+1}かくめの じゅんばんが ちがうよ`};
-    if(f>TA)return {ok:false,i,msg:`${i+1}かくめの かたちを おてほんと くらべてみよう`};
+    if(bj!==i&&(f>TA?bf<=TA:f>8&&bf<f*.5))return {ok:false,i,msg:`${i+1}かくめの じゅんばんが ちがうよ`,v:[`${i+1}かくめの`,'じゅんばんが ちがうよ']};
+    if(f>TA)return {ok:false,i,msg:`${i+1}かくめの かたちを おてほんと くらべてみよう`,v:[`${i+1}かくめの`,'かたちを おてほんと くらべてみよう']};
   }
   return {ok:true};
 }
@@ -342,7 +361,7 @@ function startRun(q,kind){
   closeRun();R={q,i:0,kind,n:q.length,ok:0,ng:0,w:[]};document.documentElement.classList.add('solving');
   const d=document.createElement('div');d.id='run';document.body.append(d);guard(d);markStudy();save();step();
 }
-function closeRun(){const d=document.getElementById('run');if(d)d.remove();R=null;document.documentElement.classList.remove('solving');animTok++;clearTimeout(autoT);try{speechSynthesis.cancel()}catch(_){}}
+function closeRun(){const d=document.getElementById('run');if(d)d.remove();R=null;document.documentElement.classList.remove('solving');animTok++;clearTimeout(autoT);hush()}
 function step(){if(!R)return;if(R.i>=R.q.length)return finishRun();const it=R.q[R.i];({learn:doLearn,test:doTest,math:doMath,pick:doPick})[it.t](it)}
 function next(){if(!R)return;R.i++;save();step()}
 function shell(side,withPad=true,top=''){
@@ -372,7 +391,7 @@ function doLearn(it){
   if(it.s===0){
     const pd=makePad(document.getElementById('pad'));pd.lock=true;
     const play=()=>anim(model(),c,{count:false,gap:420});
-    talk('n',`${L.show}を れんしゅう しよう！<br>かきじゅんを みてね`,`${L.say}を、れんしゅうしよう。かきじゅんを、みてね`);
+    talk('n',`${L.show}を れんしゅう しよう！<br>かきじゅんを みてね`,[L.say,'れんしゅう しよう。かきじゅんを みてね']);
     setTimeout(play,1600);
     document.getElementById('bAgain').onclick=()=>{anim(model(),c,{count:true,gap:700})};
     document.getElementById('bNext').onclick=()=>goto(1);
@@ -388,7 +407,7 @@ function doLearn(it){
       if(r==='ok'){pd.colors[j]='#ff8fb8';pd.draw();ov().innerHTML='';
         if(j===N-1){pd.lock=true;talk('h',pick(PRAISE));setTimeout(()=>goto(2),1300)}
         else hintNext(j+1,false)}
-      else{pd.undo();talk('s',r==='rev'?`${j+1}かくめは むきが はんたい だよ。●から かこう`:`${j+1}かくめは ここだよ。●から なぞってね`);hintNext(j,true)}}});
+      else{pd.undo();talk('s',r==='rev'?`${j+1}かくめは むきが はんたい だよ。●から かこう`:`${j+1}かくめは ここだよ。●から なぞってね`,[`${j+1}かくめは`].concat(r==='rev'?['むきが はんたい だよ','●から かこう']:['ここだよ','●から なぞってね']));hintNext(j,true)}}});
     pd.colors=[];
     model().innerHTML=modelSvg(c,{num:true});
     const hintNext=(j,force)=>anim(ov(),c,{only:j,bg:false,cls:'hl',num:false,keep:true,delay:force?100:300});
@@ -403,7 +422,7 @@ function doLearn(it){
     if(r.ok){talk('h',pick(PRAISE));burst(8);
       if(it.s===3||(it.lite&&it.s===2)){markDid();if(it.s===3&&it.srs&&!it.rec){it.rec=1;rec(c,'learn',1,pd.st,'')}setTimeout(next,1500)}
       else setTimeout(()=>goto(3),1400)}
-    else{talk('s',`${pick(OSHII)}<br>${r.msg}`);
+    else{const os=pick(OSHII);talk('s',`${os}<br>${r.msg}`,[os].concat(r.v));
       if(r.i>=0)setTimeout(()=>anim(ov(),c,{only:r.i,bg:false,cls:'hl'}),900);
       else setTimeout(()=>anim(ov(),c,{bg:false,cls:'hl'}),900);
       if(it.s===3&&it.srs&&!it.rec){it.rec=1;rec(c,'learn',0,pd.st,r.msg)}
@@ -411,7 +430,7 @@ function doLearn(it){
   const arm=()=>{clearTimeout(autoT);if(!pd.lock&&pd.st.length===N)autoT=setTimeout(judge,1100)};
   const pd=makePad(document.getElementById('pad'),{min:()=>minLen(c),onStart:()=>clearTimeout(autoT),onStroke:()=>arm(),onDrop:()=>arm()});
   if(it.s===2){talk('n','おてほんを みながら かいてみよう');document.getElementById('bMini').onclick=()=>anim(document.getElementById('mini'),c,{gap:500})}
-  else talk('n',`こんどは みないで かいてみよう。${L.show}`,`こんどは、みないで、かいてみよう。${L.say}`);
+  else talk('n',`こんどは みないで かいてみよう。${L.show}`,['こんどは みないで かいてみよう',L.say]);
   document.getElementById('bUndo').onclick=()=>{if(pd.lock)return;pd.undo()};
   document.getElementById('bClr').onclick=()=>{if(pd.lock)return;pd.clear()};
   document.getElementById('bDone').onclick=judge;
@@ -425,7 +444,7 @@ function doTest(it){
   const ov=()=>document.getElementById('ov');
   // 画面には答えの字を出さない（読めると写すだけになる）。声で出題
   const shown=/\d/.test(c)?'いちごは いくつ？ すうじで かいてね':w&&c!=='ー'?`「${w.w.split(c).join('□')}」の □ を かいてね`:'🔊 よく きいて かいてね';
-  const ask=()=>talk('n',`${it.e==='pop'?'ぬきうち だよ！<br>':''}${shown}`,`${it.e==='pop'?'ぬきうち、だよ。':''}${L.say}。かいてみてね`);
+  const ask=()=>talk('n',`${it.e==='pop'?'ぬきうち だよ！<br>':''}${shown}`,(it.e==='pop'?['ぬきうち だよ']:[]).concat(L.say,'かいてみてね'));
   ask();
   const judge=()=>{clearTimeout(autoT);if(!pd.st.length)return talk('n','かいてから おしてね');
     const r=checkAll(c,pd.st);pd.lock=true;const res=r.ok&&!it.hint?1:0;
@@ -435,7 +454,7 @@ function doTest(it){
     if(r.ok){talk('h',it.hint?'かけたね！ つぎは ヒントなしで やってみよう':pick(PRAISE));burst(it.hint?4:12);
       anim(ov(),c,{bg:false,num:false,cls:'hl',gap:120});
       b.textContent='つぎへ ▶';b.onclick=next;autoT=setTimeout(next,2400)}
-    else{talk('s',`${pick(OSHII)}<br>${r.msg}`);anim(document.getElementById('model'),c,{gap:450,delay:900});
+    else{const os=pick(OSHII);talk('s',`${os}<br>${r.msg}`,[os].concat(r.v));anim(document.getElementById('model'),c,{gap:450,delay:900});
       b.textContent='れんしゅう する';b.onclick=()=>{
         // まちがえた字は、その場で なぞる → 見て書く をしてから、さいごにもう一度出す
         R.q.splice(R.i+1,0,{t:'learn',c,lite:1});if(!it.retry)R.q.push({t:'test',c,retry:1});next()}}};
@@ -490,7 +509,7 @@ function doPick(it){
     <div class="pic" style="${num?'font-size:34px;letter-spacing:4px':''}">${num?'🍓'.repeat(+c):w.e}</div><div class="qw" id="qw">${word(0)}</div>
     <div class="two">${it.o.map(x=>`<button data-c="${x}" aria-label="${x}"><svg viewBox="0 0 109 109">${KS[x].p.map(p=>`<path d="${p}"/>`).join('')}</svg></button>`).join('')}</div>
     <button class="sub" id="bSay" style="font-size:18px">🔊 もういちど</button></div>`,false);
-  const ask=()=>talk('n','はいるのは どっちの じ？',num?'いちごは、いくつ？ どっちの、すうじかな':`${w.w}。はいるのは、どっちの、じかな`);
+  const ask=()=>talk('n','はいるのは どっちの じ？',num?'いちごは いくつ？ どっちの すうじかな':[w.w,'はいるのは どっちの じ？']);
   ask();document.getElementById('bSay').onclick=()=>{if(!end)ask()};
   d.querySelectorAll('.two button').forEach(b=>b.onclick=()=>{
     if(end||b.classList.contains('no'))return;
@@ -499,7 +518,7 @@ function doPick(it){
     else{b.classList.add('no');
       // まちがえた字は、2〜3もん あとに「かく」でもう一度出す
       if(!miss++){R.ng++;R.q.splice(Math.min(R.i+3,R.q.length),0,{t:'test',c,e:'quiz'})}
-      talk('s',`おしい！ それは「${b.dataset.c}」だよ。<br>もう ひとつの じを よく みてね`)}});
+      talk('s',`おしい！ それは「${b.dataset.c}」だよ。<br>もう ひとつの じを よく みてね`,['おしい！','もう ひとつの じを よく みてね'])}});
 }
 function quizHtml(){
   const sec=(s,n)=>{const L=QPAIRS.map((p,i)=>[p,i]).filter(([p])=>setOf(p[0])===s);return `<div class="sect">${n}</div><div class="pairs">${L.map(([p,i])=>`<button class="${knows(p)?'kn':''}" data-a="quizgo" data-i="${i}">${p.join(' ')}</button>`).join('')}</div>`};
@@ -542,7 +561,7 @@ function backFrom(a){
 }
 function openPet(){
   if(document.getElementById('pet'))return;const p=petOf();
-  try{speechSynthesis.cancel()}catch(_){}
+  hush();
   document.documentElement.classList.add('solving');
   Pet.open({n:p.n,d:p.d,wait:petGap()>=3,pend:()=>petPend().length,food:()=>petFood(petPend()[0],p.d>=Pet.LAST?[]:p.food.map(f=>f.k)),
     commit:f=>{const x=petFeed(f);return {n:x.n,d:x.d}},
@@ -563,7 +582,7 @@ function addFull(){
 }
 function openGinga(id){
   const L=S.full,t=L.find(x=>x.id==id),seen=L.filter(x=>x.gv||x===t),show=t||seen[seen.length-1];if(!show||document.getElementById('gg'))return;
-  try{speechSynthesis.cancel()}catch(_){}
+  hush();
   document.documentElement.classList.add('solving');
   Ginga.open({show:show.id,play:!!t,
     sets:seen.map(x=>({id:x.id,d:md(x.d),p:x.p,L:x.L.map(l=>({k:l.k,s:l.s&&l.s.length?l.s.map(f=>{const o=[];for(let j=0;j<f.length;j+=2)o.push([f[j]/1000,f[j+1]/1000]);return o}):null}))})),
@@ -603,7 +622,7 @@ function doMath(it){
     <div class="np">${[7,8,9,4,5,6,1,2,3].map(n=>`<button data-n="${n}">${n}</button>`).join('')}<button class="sub" id="nDel">けす</button><button data-n="0">0</button><button class="main" id="nOk">こたえる</button></div>
     <button class="sub" id="nHint" style="font-size:18px">💡 ●で かぞえる</button></div>`,false);
   const show=()=>{document.getElementById('ans').textContent=inp||'　'};
-  talk('n',it.re?`もういちど！ ${f.a} ${opS} ${f.b} は？`:`${f.a} ${opS} ${f.b} は？`,`${it.re?'もういちど。':''}${f.a} ${opSay} ${f.b} は？`);
+  talk('n',it.re?`もういちど！ ${f.a} ${opS} ${f.b} は？`:`${f.a} ${opS} ${f.b} は？`,(it.re?['もういちど！']:[]).concat(`${f.a} ${opSay} ${f.b} は？`));
   d.querySelectorAll('[data-n]').forEach(b=>b.onclick=()=>{if(inp.length<2){inp+=b.dataset.n;show()}});
   document.getElementById('nDel').onclick=()=>{inp=inp.slice(0,-1);show()};
   document.getElementById('nHint').onclick=()=>{it.hinted=1;document.getElementById('hint').innerHTML=dotsHint(f);talk('n',f.op==='+'?'ぜんぶで いくつかな？':'×の ●を とったら、のこりは いくつかな？')};
@@ -618,7 +637,7 @@ function doMath(it){
     else{
       if(!it.wrong&&!it.re){st.ng++;day.n++;st.bad=Math.min(5,st.bad+1);R.ng++;R.q.push({t:'math',k:it.k,re:1})}
       it.wrong=1;save();inp='';show();document.getElementById('hint').innerHTML=dotsHint(f);
-      talk('s',`${pick(['おしい！','あとすこし！'])} ●を かぞえてみよう`)}};
+      const os=pick(['おしい！','あとすこし！']);talk('s',`${os} ●を かぞえてみよう`,[os,'●を かぞえてみよう'])}};
 }
 
 /* ==== おわり ==== */
@@ -630,7 +649,8 @@ function finishRun(){
   save();const fed=petPend().length;
   d.innerHTML=`<div class="end"><div class="chara" id="rc"></div><div class="bubble" id="rb" style="flex:none;max-width:560px"></div>${stk?`<div class="stk">${stk}</div><div style="font-size:20px">きょうの シール ゲット！</div>`:''}${full?'<button class="main" data-g="ginga" style="font-size:24px;padding:16px 40px">🌌 100てんの ごほうびを みる</button>':''}${fed?`<button class="main" data-g="pet" style="font-size:24px;padding:16px 40px">${petLabel()}</button>`:''}<button class="${full||fed?'':'main'}" id="eHome" style="font-size:${full||fed?20:24}px;padding:14px 36px">ホームに もどる</button></div>`;
   const gb=d.querySelector('[data-g="ginga"]'),pb=d.querySelector('[data-g="pet"]');if(gb)gb.onclick=()=>openGinga(full.id);if(pb)pb.onclick=openPet;
-  talk('c',kind==='menu'?`きょうの メニュー おわり！<br>がんばったね、さきちゃん！`:full?'100てん！ ぜんぶ ◎だよ！<br>すごい ごほうびが あるよ！':`おわり！ ◎が ${R.ok}こ だったよ。がんばったね！`);burst(16);
+  talk('c',kind==='menu'?`きょうの メニュー おわり！<br>がんばったね、さきちゃん！`:full?'100てん！ ぜんぶ ◎だよ！<br>すごい ごほうびが あるよ！':`おわり！ ◎が ${R.ok}こ だったよ。がんばったね！`,
+    kind==='menu'?['きょうの メニュー おわり！','がんばったね、さきちゃん！']:full?['100てん！ ぜんぶ ◎だよ！','すごい ごほうびが あるよ！']:['おわり！'].concat(R.ok?`◎が ${R.ok}こ だったよ`:[],'がんばったね！'));burst(16);
   document.getElementById('eHome').onclick=()=>{closeRun();render()};
 }
 function buildMenu(){
@@ -662,7 +682,7 @@ function render(){
   else if(scr==='math')a.innerHTML=mathHtml();
   else if(scr==='dress')a.innerHTML=dressHtml();
   else if(scr==='parent')a.innerHTML=parentHtml();
-  if(scr==='home'){const m=buildMenuPreview();talk('n',`${GREET()}<br>${m}`,null)}
+  if(scr==='home'){const m=buildMenuPreview(),g=GREET();talk('n',`${g}<br>${m}`,[g,/おぼえよう/.test(m)?'きょうは あたらしい じを おぼえよう':m])}
   const pc=document.getElementById('petC');if(pc)Pet.card(pc,petOf().n,petOf().d);
   if(scr==='parent')bindParent();
 }
@@ -690,7 +710,7 @@ function homeHtml(){
   <div class="tiles"><button class="tile" data-a="set" data-s="h"><b>あ</b>ひらがな<i>★ ${cnt('h')}</i></button><button class="tile" data-a="set" data-s="k"><b>ア</b>カタカナ<i>★ ${cnt('k')}</i></button><button class="tile" data-a="set" data-s="d"><b>1</b>すうじ<i>★ ${cnt('d')}</i></button><button class="tile" data-a="math"><b>＋−</b>さんすう<i>${LVN[S.math.lv].replace(/の .*/,'')}</i></button></div>
   <button class="qzb sub" data-a="quiz">🤔 まよう じ クイズ<small>にている じを みわけよう</small></button>
   ${pend?'':petHtml()}${gNew()?'':gingaHtml()}${calHtml()}
-  <div class="foot"><button data-a="parent">🔒 おうちの ひと</button><br>v3（2027-01-02）</div></div>`;
+  <div class="foot"><button data-a="parent">🔒 おうちの ひと</button><br>v4（2027-01-02）</div></div>`;
 }
 function setHtml(s){
   const rows=ROWS[s],names=s==='d'?['すうじ']:['もじ','てんてん・まる','ちいさい もじ'];
@@ -737,7 +757,7 @@ function parentHtml(){
   <div class="set"><label><input type="checkbox" id="pVoice" ${S.voice?'checked':''}> 読み上げ</label></div>
   <div class="set">ペン：${penSeen?'ペンを使ったので、指・手のひらでは書けない設定（7日）':'まだペンを使っていない（指でも書ける）'} <button id="pPen" style="font-size:15px">指でも書けるようにもどす</button></div>
   <div class="set"><button id="pExp" style="font-size:15px">記録をファイルに保存</button><button id="pImp" style="font-size:15px">ファイルから戻す</button><input type="file" id="pFile" accept=".json" hidden></div>
-  <p style="font-size:13px;opacity:.7">記録はこのiPadのホーム画面アプリの中だけにあります。書き順データ：KanjiVG（CC BY-SA 3.0）</p></div>
+  <p style="font-size:13px;opacity:.7">記録はこのiPadのホーム画面アプリの中だけにあります。書き順データ：KanjiVG（CC BY-SA 3.0）　うさぎの声：VOICEVOX:ずんだもん</p></div>
   <div class="card"><h3>最近の日</h3><div>${days.map(d=>`${md(d)}${S.stk[d]?S.stk[d]:''}`).join('　')||'まだありません'}</div></div></div>`;
 }
 function bindParent(){
